@@ -13,11 +13,18 @@ async function walk(dir) {
   if (entry.isDirectory()) { await walk(file); continue; }
   if (!/\.(png|jpe?g|webp|gif|avif)$/i.test(file)) continue;
   const bytes = await readFile(file);
-  const metadata = await sharp(bytes, {animated: true}).metadata();
+  const metadata = await sharp(bytes, {animated: true, limitInputPixels: false}).metadata();
   const width = metadata.width, height = metadata.pageHeight || metadata.height;
   const url = '/' + file.slice(join(root, 'public').length + 1).replaceAll('\\', '/');
   const item = {src: url, width, height};
   before += bytes.length;
+  // Long screen recordings can exceed Sharp's stacked animation pixel limit.
+  // Keep those originals rather than decoding or retiming hundreds of full-screen frames.
+  if ((metadata.pages || 1) > 1 && width * metadata.height > 268402689) {
+   after += bytes.length; manifest[url] = item;
+   console.log('Keeping large original animation: ' + url);
+   continue;
+  }
   let size = bytes.length;
   if (bytes.length > 100 * 1024) {
    const hash = createHash('sha256').update(bytes).update('webp-1600-q82-v1').digest('hex').slice(0, 20);
